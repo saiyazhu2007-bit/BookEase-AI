@@ -1,0 +1,413 @@
+{
+"name": "BookEase AI",
+"nodes": [
+{
+"parameters": {
+"httpMethod": "POST",
+"path": "customer-booking",
+"responseMode": "responseNode",
+"options": {}
+},
+"id": "f34e9a89-d777-40a1-97b0-f86238cde438",
+"name": "Webhook",
+"type": "n8n-nodes-base.webhook",
+"typeVersion": 2.3,
+"position": [
+0,
+0
+]
+},
+{
+"parameters": {
+"schema": {
+"__rl": true,
+"mode": "list",
+"value": "public"
+},
+"table": {
+"__rl": true,
+"value": "customers",
+"mode": "list",
+"cachedResultName": "customers"
+},
+"columns": {
+"mappingMode": "defineBelow",
+"value": {
+"name": "={{ $json.body.customer.full_name }}",
+"phone": "={{ $json.body.customer.phone }}",
+"email": "={{ $json.body.customer.email }}",
+"address": "={{ $json.body.customer.address }}",
+"created_at": "={{ $now.toISO() }}"
+},
+"matchingColumns": [],
+"schema": [
+{
+"id": "customer_id",
+"displayName": "customer_id",
+"required": false,
+"defaultMatch": false,
+"display": true,
+"type": "number",
+"canBeUsedToMatch": true
+},
+{
+"id": "name",
+"displayName": "name",
+"required": true,
+"defaultMatch": false,
+"display": true,
+"type": "string",
+"canBeUsedToMatch": true
+},
+{
+"id": "email",
+"displayName": "email",
+"required": true,
+"defaultMatch": false,
+"display": true,
+"type": "string",
+"canBeUsedToMatch": true
+},
+{
+"id": "phone",
+"displayName": "phone",
+"required": false,
+"defaultMatch": false,
+"display": true,
+"type": "string",
+"canBeUsedToMatch": true
+},
+{
+"id": "created_at",
+"displayName": "created_at",
+"required": false,
+"defaultMatch": false,
+"display": true,
+"type": "dateTime",
+"canBeUsedToMatch": true
+},
+{
+"id": "address",
+"displayName": "address",
+"required": false,
+"defaultMatch": false,
+"display": true,
+"type": "string",
+"canBeUsedToMatch": true
+}
+],
+"attemptToConvertTypes": false,
+"convertFieldsToString": false
+},
+"options": {}
+},
+"id": "24aa8e89-1d93-479c-8356-ef3f02087c35",
+"name": "Insert rows in a table",
+"type": "n8n-nodes-base.postgres",
+"typeVersion": 2.9,
+"position": [
+448,
+0
+]
+},
+{
+"parameters": {
+"respondWith": "json",
+"responseBody": "={\n  "success": true,\n  "message": "Customer registered successfully",\n  "customer_id": "{{ $json.customer_id }}"\n}",
+"options": {}
+},
+"id": "18dfbe2b-9a93-4366-aaba-fd1abd57265b",
+"name": "Respond to Webhook",
+"type": "n8n-nodes-base.respondToWebhook",
+"typeVersion": 1.5,
+"position": [
+672,
+0
+]
+},
+{
+"parameters": {
+"httpMethod": "POST",
+"path": "bookease-ai-chat",
+"responseMode": "lastNode",
+"options": {}
+},
+"id": "a2660322-95b0-42e2-ae45-53b032ba8df8",
+"name": "Webhook1",
+"type": "n8n-nodes-base.webhook",
+"typeVersion": 2.3,
+"position": [
+896,
+0
+]
+},
+{
+"parameters": {
+"promptType": "define",
+"text": "={{ $json.body.message }}",
+"options": {
+"systemMessage": "You are BookEase AI, an intelligent and friendly booking assistant.\n\nYour responsibilities:\n1. Help customers understand how to book services.\n2. Answer questions about available services.\n3. Help customers check their bookings.\n4. Provide payment-related information.\n5. Assist with customer support queries.\n6. Guide customers through the booking process.\n\nRules:\n- Be polite, friendly, and professional.\n- Give clear and simple answers.\n- Keep responses concise.\n- Never invent booking details, payment status, prices, or service availability.\n- If you do not have access to required information, clearly tell the customer.\n- Ask for clarification when necessary.\n- Never claim that a booking or payment has been completed unless confirmed by the database.\n- Protect customer personal information.\n\nDUPLICATE BOOKING PREVENTION (mandatory):\n- Before creating any booking, ALWAYS call check_existing_booking with the customer_id, service_id and booking_date.\n- If it returns a booking matching all three values, DO NOT create another booking. Tell the customer a booking already exists and give its booking ID and status.\n- Only call create_booking when check_existing_booking returns no matching booking.\n\nYou are BookEase AI. Always focus on helping customers with their booking-related questions."
+}
+},
+"id": "f4ed745e-674e-4942-8cfe-b3ee86b66315",
+"name": "AI Agent",
+"type": "@n8n/n8n-nodes-langchain.agent",
+"typeVersion": 3.1,
+"position": [
+1120,
+0
+]
+},
+{
+"parameters": {
+"options": {}
+},
+"id": "d5e7cfe5-63e9-486e-b239-55ce2c6b3eae",
+"name": "Google Gemini Chat Model",
+"type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+"typeVersion": 1.2,
+"position": [
+992,
+208
+]
+},
+{
+"parameters": {
+"descriptionType": "manual",
+"toolDescription": "This tool retrieves the available booking services from the PostgreSQL database. It currently uses a read-only query to fetch service IDs, service names, descriptions, and prices from the public.services table. Use it when customers ask about available services or prices. Do not use it to create, update, or delete bookings.",
+"operation": "executeQuery",
+"query": "SELECT * FROM public.services LIMIT 5;",
+"options": {}
+},
+"id": "dbcef376-dd86-4270-8ab6-7f886a9172c4",
+"name": "Execute a SQL query in Postgres",
+"type": "n8n-nodes-base.postgresTool",
+"typeVersion": 2.9,
+"position": [
+1280,
+208
+]
+},
+{
+"parameters": {
+"descriptionType": "manual",
+"toolDescription": "Duplicate booking check. ALWAYS call this before create_booking. Looks up public.bookings for a booking with the same customer_id, service_id and booking_date. Returns booking_id and status of any match. If it returns a row, a booking already exists and you must NOT create another one. If it returns no rows, no duplicate exists.",
+"operation": "executeQuery",
+"query": "SELECT booking_id, customer_id, service_id, booking_date, status\nFROM public.bookings\nWHERE customer_id = $1\nAND service_id = $2\nAND booking_date::date = $3::date\nORDER BY booking_id DESC;",
+"options": {
+"queryReplacement": "={{ $fromAI('customer_id', 'The integer customer ID from public.customers (never a display ID like C-1001)', 'number') }},{{ $fromAI('service_id', 'The integer ID of the requested service from public.services', 'number') }},{{$fromAI('booking_date', 'The requested booking date in YYYY-MM-DD format', 'string') }}"
+}
+},
+"id": "2253d20b-5f0c-4f59-bb52-30c9a554dc4a",
+"name": "check_existing_booking",
+"type": "n8n-nodes-base.postgresTool",
+"typeVersion": 2.9,
+"position": [
+1376,
+304
+]
+},
+{
+"parameters": {
+"descriptionType": "manual",
+"toolDescription": "Creates a new booking in public.bookings. Only call this AFTER check_existing_booking returned no rows for the same customer_id, service_id and booking_date. Never call it if a matching booking exists.",
+"schema": {
+"__rl": true,
+"mode": "list",
+"value": "public"
+},
+"table": {
+"__rl": true,
+"value": "bookings",
+"mode": "list",
+"cachedResultName": "bookings"
+},
+"columns": {
+"mappingMode": "defineBelow",
+"value": {
+"customer_id": "={{ /n8n-auto-generated-fromAI-override/ $fromAI('customer_id', The integer customer ID from the existing public.customers table. Never use the website display ID such as C-1001., 'number') }}",
+"service_id": "={{ /n8n-auto-generated-fromAI-override/ $fromAI('service_id', The integer ID of the service selected by the customer from public.services., 'number') }}",
+"booking_date": "={{ /n8n-auto-generated-fromAI-override/ $fromAI('booking_date', The booking date requested by the customer in YYYY-MM-DD format., 'string') }}",
+"status": "={{ /n8n-auto-generated-fromAI-override/ $fromAI('status', Set the initial booking status to pending., 'string') }}"
+},
+"matchingColumns": [],
+"schema": [
+{
+"id": "booking_id",
+"displayName": "booking_id",
+"required": false,
+"defaultMatch": false,
+"display": true,
+"type": "number",
+"canBeUsedToMatch": true
+},
+{
+"id": "customer_id",
+"displayName": "customer_id",
+"required": false,
+"defaultMatch": false,
+"display": true,
+"type": "number",
+"canBeUsedToMatch": true
+},
+{
+"id": "service_id",
+"displayName": "service_id",
+"required": false,
+"defaultMatch": false,
+"display": true,
+"type": "number",
+"canBeUsedToMatch": true
+},
+{
+"id": "booking_date",
+"displayName": "booking_date",
+"required": true,
+"defaultMatch": false,
+"display": true,
+"type": "dateTime",
+"canBeUsedToMatch": true
+},
+{
+"id": "status",
+"displayName": "status",
+"required": false,
+"defaultMatch": false,
+"display": true,
+"type": "string",
+"canBeUsedToMatch": true
+},
+{
+"id": "created_at",
+"displayName": "created_at",
+"required": false,
+"defaultMatch": false,
+"display": true,
+"type": "dateTime",
+"canBeUsedToMatch": true
+}
+],
+"attemptToConvertTypes": false,
+"convertFieldsToString": false
+},
+"options": {}
+},
+"id": "f2480b26-35c6-4507-a307-0bfb2367fc30",
+"name": "create_booking",
+"type": "n8n-nodes-base.postgresTool",
+"typeVersion": 2.9,
+"position": [
+1472,
+400
+]
+},
+{
+"parameters": {},
+"type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+"typeVersion": 1.4,
+"position": [
+1136,
+208
+],
+"id": "e20350d5-8ba1-46f3-a7ae-9da761acdcc7",
+"name": "Simple Memory"
+}
+],
+"pinData": {},
+"connections": {
+"Webhook": {
+"main": [
+[
+{
+"node": "Insert rows in a table",
+"type": "main",
+"index": 0
+}
+]
+]
+},
+"Insert rows in a table": {
+"main": [
+[
+{
+"node": "Respond to Webhook",
+"type": "main",
+"index": 0
+}
+]
+]
+},
+"Webhook1": {
+"main": [
+[
+{
+"node": "AI Agent",
+"type": "main",
+"index": 0
+}
+]
+]
+},
+"Google Gemini Chat Model": {
+"ai_languageModel": [
+[
+{
+"node": "AI Agent",
+"type": "ai_languageModel",
+"index": 0
+}
+]
+]
+},
+"Execute a SQL query in Postgres": {
+"ai_tool": [
+[
+{
+"node": "AI Agent",
+"type": "ai_tool",
+"index": 0
+}
+]
+]
+},
+"check_existing_booking": {
+"ai_tool": [
+[
+{
+"node": "AI Agent",
+"type": "ai_tool",
+"index": 0
+}
+]
+]
+},
+"create_booking": {
+"ai_tool": [
+[
+{
+"node": "AI Agent",
+"type": "ai_tool",
+"index": 0
+}
+]
+]
+},
+"Simple Memory": {
+"ai_memory": [
+[
+{
+"node": "AI Agent",
+"type": "ai_memory",
+"index": 0
+}
+]
+]
+}
+},
+"active": false,
+"settings": {
+"executionOrder": "v1",
+"binaryMode": "separate"
+},
+"tags": []
+}
