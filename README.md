@@ -1,149 +1,178 @@
-BookEase AI
+# BookEase AI – Agentic AI-Based Intelligent Booking Assistant
+
+BookEase AI is an AI-powered booking assistant designed to simplify travel and accommodation booking through natural language conversations. It uses an AI Agent, LangChain components, Retrieval-Augmented Generation (RAG), n8n automation, and Supabase to provide users with booking assistance and FAQ-based responses.
+
+## Project Overview
+
+The system allows users to interact with an AI assistant to explore services, ask questions, and request bookings. It combines conversational AI with database operations and a knowledge retrieval system.
+
+## Key Features
+
+- **AI-Powered Chatbot:** Understands and responds to user queries using Google Gemini.
+- **Agentic AI Workflow:** Uses an AI Agent in n8n to coordinate tools and respond to user requests.
+- **RAG-Based FAQ Retrieval:** Retrieves relevant information from a Supabase vector database.
+- **Booking Assistance:** Supports hotel, flight, train, bus, and holiday package booking requests.
+- **Database Integration:** Uses PostgreSQL through Supabase to manage customer, service, booking, and payment information.
+- **Duplicate Booking Prevention:** Checks for an existing booking before attempting to create another.
+- **Conversational Memory:** Uses Simple Memory to maintain conversational context.
+- **Automated Workflows:** Uses n8n to connect AI, database operations, and webhook-based interactions.
+
+## Technology Stack
+
+| Component | Technology |
+|---|---|
+| AI Model | Google Gemini |
+| Workflow Automation | n8n |
+| AI Agent Framework | LangChain components in n8n |
+| Retrieval-Augmented Generation | RAG |
+| Vector Database | Supabase Vector Store |
+| Database | PostgreSQL |
+| Embeddings | Google Gemini Embeddings |
+| Backend Integration | Webhooks |
+| Frontend | Lovable |
 
-BookEase AI is an AI-powered booking assistant built with n8n, Google Gemini, Supabase/PostgreSQL, and Lovable. It automates customer registration, answers service inquiries, prevents duplicate bookings, and creates new bookings directly in PostgreSQL through an intelligent conversational interface.
+## System Architecture
 
-Problem Statement
+```text
+                  User
+                   |
+                   v
+             BookEase AI UI
+                   |
+                   v
+             n8n Webhook
+                   |
+                   v
+              AI Agent
+                   |
+          +--------+--------+
+          |        |        |
+          v        v        v
+       Gemini   RAG Tool  Database Tools
+                  |          |
+                  v          v
+             Supabase     PostgreSQL
+             Vector DB    Database
+                  |          |
+                  +-----+----+
+                        |
+                        v
+                 AI Response
+                        |
+                        v
+                       User
+```
 
-Managing customer registrations and service bookings manually leads to slow response times, scheduling errors, and duplicate bookings. BookEase AI solves this by providing a 24/7 AI assistant connected directly to a relational database, ensuring accurate service information and enforcing duplicate booking checks before creating any new record.
+## Workflows
 
-Technologies Used
+This repository contains two n8n workflows.
 
-Orchestration & Backend: n8n
+### 1. Main Booking Workflow
 
-AI / LLM: Google Gemini (@n8n/n8n-nodes-langchain.lmChatGoogleGemini)
+File: `n8n-workflow.json`
 
-Database: Supabase / PostgreSQL
+This is the primary conversational booking workflow.
 
-Frontend: Lovable (communicates via n8n Webhooks)
+Responsibilities:
+- Receives user requests through webhooks.
+- Processes messages using the Google Gemini-powered AI Agent.
+- Retrieves FAQ information through the Supabase Vector Store.
+- Queries available services from PostgreSQL.
+- Checks existing bookings before creating new bookings.
+- Uses conversational memory to maintain context.
+- Returns responses to the user.
 
-Architecture and Workflow
+### 2. FAQ Ingestion Workflow
 
-The n8n workflow (n8n-workflow.json) contains two independent webhook-driven flows:
+File: `BookEase_FAQ_Ingestion.json`
 
-1. Customer Registration Flow
+This workflow prepares FAQ information for retrieval by the AI Agent.
 
-Webhook (POST /customer-booking): Receives customer registration payloads (full_name, phone, email, address).
+Responsibilities:
+- Generates FAQ content using a JavaScript Code node.
+- Loads the content through the Default Data Loader.
+- Generates embeddings using Google Gemini Embeddings.
+- Inserts documents into the Supabase Vector Store.
 
-Insert rows in a table: Inserts the customer record into public.customers with an auto-generated created_at timestamp ({{ $now.toISO() }}).
+The workflow can be executed manually whenever the FAQ knowledge base needs to be updated.
 
-Respond to Webhook: Returns a JSON response confirming registration along with the generated customer_id.
+## Retrieval-Augmented Generation (RAG)
 
-2. BookEase AI Chatbot Flow
+BookEase AI uses RAG to improve the accuracy of responses to frequently asked questions.
 
-Webhook1 (POST /bookease-ai-chat): Receives chat messages (body.message) and returns the last node's output.
+The process works as follows:
 
-AI Agent: Uses a structured system prompt to guide customers, answer questions, and strictly enforce duplicate booking prevention.
+1. FAQ information is prepared in the ingestion workflow.
+2. Google Gemini Embeddings converts the FAQ content into vector embeddings.
+3. The embeddings and document content are stored in Supabase.
+4. When a user asks a question, the AI Agent retrieves relevant documents.
+5. Google Gemini generates a response using the retrieved information.
 
-Google Gemini Chat Model: Powers reasoning and tool calling for the AI Agent.
+This approach helps the assistant answer questions using the project's knowledge base rather than relying only on the language model's general knowledge.
 
-Simple Memory: Window buffer memory connected to the AI Agent for conversation context (see Known Limitations below regarding session ID mapping).
+## Database Structure
 
-PostgreSQL Tools:
+The Supabase PostgreSQL database contains the following tables:
 
-Execute a SQL query in Postgres: Read-only tool to fetch available services from public.services (SELECT * FROM public.services LIMIT 5;).
+- `customers` – Stores customer information.
+- `services` – Stores available booking services and prices.
+- `bookings` – Stores booking records and booking status.
+- `payments` – Stores payment-related information.
+- `support_queries` – Stores customer support queries.
+- `documents` – Stores FAQ documents, metadata, and vector embeddings for RAG.
 
-check_existing_booking: Checks public.bookings for an existing record matching customer_id, service_id, and booking_date.
+## Booking Logic
 
-create_booking: Inserts a new booking into public.bookings with an initial status of pending only after check_existing_booking confirms no duplicate exists.
+Before creating a booking, the AI Agent checks whether an existing booking matches the customer, service, and booking date.
 
-Main Features
+- If a matching booking exists, it avoids creating a duplicate.
+- If no matching booking exists, it can proceed with the booking creation process according to the workflow.
 
-Automated customer registration via webhook.
+Actual booking and payment information is verified using the database.
 
-Conversational service discovery powered by Google Gemini.
+## Testing
 
-Strict duplicate booking prevention before creating records.
+The following RAG scenarios have been tested:
 
-Direct PostgreSQL integration for real-time data retrieval and booking creation.
+| Test scenario | Expected behaviour |
+|---|---|
+| Ask for hotel booking price | Retrieves the hotel demo price |
+| Ask for available services | Lists services and demo prices |
+| Ask about unavailable cancellation policies | Avoids inventing policy details |
 
-Database Integration
+Booking creation, duplicate prevention, and payment operations should be independently tested end to end before production use.
 
-The workflow expects the following tables in the public schema:
+## Setup Instructions
 
-public.customers
+1. Clone or download this repository.
+2. Import `n8n-workflow.json` into n8n.
+3. Configure the required Google Gemini, PostgreSQL, and Supabase credentials.
+4. Create and configure the required Supabase tables and vector extension.
+5. Import `BookEase_FAQ_Ingestion.json` into n8n.
+6. Configure the Supabase Vector Store and Gemini Embeddings nodes.
+7. Execute the FAQ ingestion workflow to populate the vector database.
+8. Activate the main workflow and configure the frontend to use the appropriate webhook URL.
 
-customer_id (number, auto-generated primary key)
+**Note:** Replace credentials and webhook URLs with your own configuration. Never expose API keys, database passwords, or Supabase secret keys in a public repository.
 
-name (string, required)
+## Future Enhancements
 
-email (string, required)
+- Improved FAQ knowledge base with more detailed policies.
+- Enhanced booking validation and error handling.
+- Payment gateway integration.
+- Better conversational context management.
+- Authentication and role-based access control.
+- Expanded testing and production deployment.
 
-phone (string)
+## Project Status
 
-address (string)
+**Functional Academic Prototype**
 
-created_at (dateTime)
+The core AI chatbot and RAG-based FAQ retrieval have been implemented and tested. Additional end-to-end testing, security validation, and deployment improvements are required before production use.
 
-public.services
+## Author
 
-Queried via SELECT * FROM public.services LIMIT 5; (service IDs, names, descriptions, prices).
+**Sai Yazhini**
 
-public.bookings
-
-booking_id (number, primary key)
-
-customer_id (number)
-
-service_id (number)
-
-booking_date (dateTime)
-
-status (string)
-
-created_at (dateTime)
-
-How to Import the Workflow into n8n
-
-Open your n8n instance.
-
-Create a new workflow or open the workflows menu.
-
-Click the three-dot menu (...) in the top-right corner and select Import from File.
-
-Select n8n-workflow.json.
-
-Configure your credentials (see below) and activate the workflow.
-
-How to Configure Credentials Independently
-
-All credential references and account-specific IDs have been removed from n8n-workflow.json. After importing, reconnect the following credentials:
-
-Google Gemini
-
-Open the Google Gemini Chat Model node.
-
-Create or select a Google Gemini(PaLM) Api credential.
-
-Paste your own API key from Google AI Studio and save.
-
-Supabase / PostgreSQL
-
-In Supabase, go to Project Settings → Database and copy your PostgreSQL connection details (Host, Database, User, Password, Port).
-
-In n8n, create a Postgres credential using those details (never commit passwords or service-role keys to GitHub).
-
-Select this Postgres credential in all four database nodes:
-
-Insert rows in a table
-
-Execute a SQL query in Postgres
-
-check_existing_booking
-
-create_booking
-
-Known Limitations
-
-Simple Memory Session ID Mapping: In the exported workflow, the Simple Memory node (memoryBufferWindow) has empty parameters ({}). No session ID expression is currently mapped from the incoming Webhook1 payload. To maintain isolated conversations per user, update your frontend payload to include a unique sessionId (or customer_id) and configure Simple Memory to use Define below with ={{ $json.body.sessionId }}.
-
-Service Query Limit: The Execute a SQL query in Postgres tool currently uses LIMIT 5;, so only the first 5 services are returned to the AI Agent.
-
-Unverified End-to-End Execution: Because credentials were stripped for public sharing, the workflow must be reconnected to your own Gemini and Postgres instances and tested before production use.
-
-Future Enhancements
-
-Add session ID mapping to Simple Memory (or migrate to persistent PostgreSQL chat memory).
-
-Remove the LIMIT 5 restriction on service retrieval or add filtering/search parameters.
-
-Add payment gateway integration and booking status lookup/cancellation tools.
+- GitHub: https://github.com/saiyazhu2007-bit
+- LinkedIn: https://www.linkedin.com/in/sai-yazhini-437847375/
