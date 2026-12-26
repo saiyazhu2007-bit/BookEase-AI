@@ -1,0 +1,145 @@
+{
+  "name": "BookEase AI - FAQ Ingestion Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b256569c-c0de-430c-b972-5785a098a25a",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst faq = `\nBookEase AI Frequently Asked Questions\n\nHOTEL BOOKING\nHotel booking demo price: Rs. 2500.\n\nFLIGHT BOOKING\nFlight booking demo price: Rs. 5500.\n\nTRAIN BOOKING\nTrain booking demo price: Rs. 1200.\n\nBUS BOOKING\nBus booking demo price: Rs. 800.\n\nHOLIDAY PACKAGES\nHoliday package demo price: Rs. 12000.\n\nBOOKING STATUS\nBookings can have Pending, Confirmed, or Cancelled status.\nCustomers can ask the assistant to check their booking.\n\nPAYMENTS\nPayments can have Pending, Paid, or Refunded status.\nActual payment details must be checked in the database.\n\nCUSTOMER SUPPORT\nCustomers can ask for help with bookings, payments,\nand available services.\n\nIMPORTANT\nThese are demonstration prices and FAQ details.\nAlways verify actual booking and payment information\nusing the database.\n`;\n\nreturn [{\n  json: {\n    content: faq,\n    metadata: {\n      source: \"bookease_faq\",\n      category: \"general_faq\"\n    }\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "e834f1b0-fb7e-409d-be11-18d1e4e8b747",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        16
+      ],
+      "id": "4a329828-0287-4d8f-a4b3-779ede03140e",
+      "name": "Supabase Vector Store",
+      "credentials": {
+        "supabaseApi": {
+          "id": "REDACTED_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase account (configure in n8n)"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        432,
+        208
+      ],
+      "id": "4aad3de3-81fe-4bc7-9b7f-25a97a6a790f",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REDACTED_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API (configure in n8n)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.content }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        224
+      ],
+      "id": "c3115b1a-de89-4dfe-8c11-96efa21cc921",
+      "name": "Default Data Loader"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "REDACTED_VERSION_ID",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}
